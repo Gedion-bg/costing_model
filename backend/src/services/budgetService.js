@@ -1,0 +1,309 @@
+// backend/src/services/auditPackService.js
+const PDFDocument = require('pdfkit');
+const fs = require('fs');
+const path = require('path');
+const crypto = require('crypto');
+const db = require('../config/database');
+const logger = require('../config/logger');
+
+class AuditPackService {
+  /**
+   * Generate a complete audit pack PDF for a given period.
+   */
+  async generateAuditPack(period, userId) {
+    const outputDir = path.join(__dirname, '../../reports/audit-packs');
+    if (!fs.existsSync(outputDir)) {
+      fs.mkdirSync(outputDir, { recursive: true });
+    }
+
+    const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const fileName = `audit-pack-${period}-${timestamp}.pdf`;
+    const filePath = path.join(outputDir, fileName);
+
+    const doc = new PDFDocument({ margin: 50, size: 'A4' });
+    const writeStream = fs.createWriteStream(filePath);
+    doc.pipe(writeStream);
+
+    const data = await this.gatherAuditData(period);
+    await this.generateCoverPage(doc, period, userId);
+    doc.addPage();
+    await this.generateReconciliationStatement(doc, data);
+    doc.addPage();
+    await this.generatePeriodEndBalances(doc, data);
+    doc.addPage();
+    await this.generateAuditTrail(doc, data);
+    doc.addPage();
+    await this.generateSignatures(doc);
+
+    doc.end();
+
+    return new Promise((resolve, reject) => {
+      writeStream.on('finish', async () => {
+        try {
+          const fileHash = await this.calculateFileHash(filePath);
+          const fileSizeKb = Math.round(fs.statSync(filePath).size / 1024);
+          await db.query(
+            `INSERT INTO audit_pack_log (period, generated_by, file_hash, file_name, file_size_kb)
+             VALUES ($1, $2, $3, $4, $5)`,
+            [period, userId, fileHash, fileName, fileSizeKb]
+          );
+          logger.audit('AUDIT_PACK_GENERATED', userId, { period, fileHash, fileName, fileSizeKb });
+          resolve({ filePath, fileHash, fileName, fileSizeKb });
+        } catch (err) {
+          reject(err);
+        }
+      });
+      writeStream.on('error', reject);
+    });
+  }
+
+  async gatherAuditData(period) {
+    const year = period.slice(0, 4);
+    const month = period.slice(5, 7);
+
+    const [glSummary] = await db.query(
+      `SELECT m.cost_pool, SUM(g.balance) as total_balance
+       FROM gl_balances g
+       JOIN ledger_mappings m ON g.account_id = m.account_id
+       WHERE g.period = $1 AND m.cost_pool != 'EXCLUDE'
+       GROUP BY m.cost_pool`,
+      [period]
+    );
+
+    const [allocSummary] = await db.query(
+      `SELECT cost_pool, SUM(allocated_amount) as total_allocated
+       FROM cost_allocations
+       WHERE period = $1
+       GROUP BY cost_pool`,
+      [period]
+    );
+
+    const [skuCosts] = await db.query(
+      `SELECT s.sku_code, ca.cost_pool, ca.allocated_amount
+       FROM cost_allocations ca
+       JOIN sku_master s ON ca.sku_id = s.id
+       WHERE ca.period = $1
+       ORDER BY s.sku_code, ca.cost_pool`,
+      [period]
+    );
+
+    const [auditTrail] = await db.query(
+      `SELECT timestamp, user_name, user_role, action_type, target_module, description
+       FROM audit_logs
+       WHERE TO_CHAR(timestamp, 'YYYY-MM') = $1
+       ORDER BY timestamp DESC
+       LIMIT 500`,
+      [`${year}-${month}`]
+    );
+
+    const purity = await this.getPurityResult(period);
+
+    return { period, glSummary, allocSummary, skuCosts, auditTrail, purity };
+  }
+
+  async getPurityResult(period) {
+    const pools = ['DL', 'FO', 'SD', 'ADMIN'];
+    const results = [];
+    for (const pool of pools) {
+      const [actual] = await db.query(
+        `SELECT SUM(balance) as total FROM gl_balances g JOIN ledger_mappings m ON g.account_id = m.account_id WHERE g.period = $1 AND m.cost_pool = $2`,
+        [period, pool]
+      );
+      const [theoretical] = await db.query(
+        `SELECT SUM(allocated_amount) as total FROM cost_allocations WHERE period = $1 AND cost_pool = $2`,
+        [period, pool]
+      );
+      const actualVal = actual[0]?.total || 0;
+      const theoreticalVal = theoretical[0]?.total || 0;
+      const variance = actualVal ? Math.abs((actualVal - theoreticalVal) / actualVal) * 100 : 0;
+      results.push({ pool, actual: actualVal, theoretical: theoreticalVal, variance, pass: variance < 1.0 });
+    }
+    return results;
+  }
+
+  async generateCoverPage(doc, period, userId) {
+    const [userRows] = await db.query('SELECT full_name FROM sys_users WHERE id = $1', [userId]);
+    const userName = userRows[0]?.full_name || 'System';
+
+    doc.fontSize(24).font('Helvetica-Bold').text('South Spring Suite v3.0', { align: 'center' });
+    doc.moveDown();
+    doc.fontSize(18).font('Helvetica').text('Sovereign Audit Pack', { align: 'center' });
+    doc.moveDown(2);
+    doc.fontSize(12).text(`Period: ${period}`, { align: 'center' });
+    doc.text(`Generated: ${new Date().toLocaleString('en-ET', { timeZone: 'Africa/Addis_Ababa' })}`, { align: 'center' });
+    doc.text(`Generated By: ${userName}`, { align: 'center' });
+    doc.moveDown(3);
+    doc.fontSize(10).text('This document constitutes the official audit record for the period specified.', { align: 'center' });
+  }
+
+  async generateReconciliationStatement(doc, data) {
+    doc.fontSize(16).font('Helvetica-Bold').text('1. Reconciliation Statement', { underline: true });
+    doc.moveDown();
+
+    const totalGL = data.glSummary.reduce((sum, r) => sum + r.total_balance, 0);
+    const totalAlloc = data.allocSummary.reduce((sum, r) => sum + r.total_allocated, 0);
+    const variance = totalGL - totalAlloc;
+    const variancePercent = totalGL ? (Math.abs(variance) / totalGL) * 100 : 0;
+    const isReconciled = variancePercent < 0.1;
+
+    doc.fontSize(12).font('Helvetica').text(`Total GL Spend (Peachtree):   ${totalGL.toFixed(2)} ETB`);
+    doc.text(`Total Allocated Cost (System): ${totalAlloc.toFixed(2)} ETB`);
+    doc.text(`Variance:                     ${variance.toFixed(2)} ETB (${variancePercent.toFixed(4)}%)`);
+    doc.moveDown();
+    doc.font('Helvetica-Bold').text(`Reconciliation Status: ${isReconciled ? 'PASSED' : 'FAILED'}`);
+
+    doc.moveDown(2);
+    doc.fontSize(14).text('Purity Check by Cost Pool:');
+    data.purity.forEach(p => {
+      doc.fontSize(10).text(`${p.pool}: Actual ${p.actual.toFixed(2)} | Theoretical ${p.theoretical.toFixed(2)} | Variance ${p.variance.toFixed(4)}% | ${p.pass ? 'PURE' : 'BREACH'}`);
+    });
+  }
+
+  async generatePeriodEndBalances(doc, data) {
+    doc.fontSize(16).font('Helvetica-Bold').text('2. Period-End Unit Costs', { underline: true });
+    doc.moveDown();
+
+    const skuMap = {};
+    data.skuCosts.forEach(c => {
+      if (!skuMap[c.sku_code]) skuMap[c.sku_code] = {};
+      skuMap[c.sku_code][c.cost_pool] = c.allocated_amount;
+    });
+
+    const skus = Object.keys(skuMap).sort();
+    doc.fontSize(10);
+    skus.forEach(sku => {
+      const costs = skuMap[sku];
+      const total = (costs.DM || 0) + (costs.DL || 0) + (costs.FO || 0) + (costs.SD || 0) + (costs.ADMIN || 0);
+      doc.text(`${sku}: DM ${(costs.DM || 0).toFixed(2)} | DL ${(costs.DL || 0).toFixed(2)} | FO ${(costs.FO || 0).toFixed(2)} | SD ${(costs.SD || 0).toFixed(2)} | ADMIN ${(costs.ADMIN || 0).toFixed(2)} | TOTAL ${total.toFixed(2)} ETB`);
+    });
+  }
+
+  async generateAuditTrail(doc, data) {
+    doc.fontSize(16).font('Helvetica-Bold').text('3. Immutable Audit Trail (Excerpt)', { underline: true });
+    doc.moveDown();
+    doc.fontSize(8).font('Courier');
+    const trail = data.auditTrail.slice(0, 50);
+    trail.forEach(entry => {
+      doc.text(`[${new Date(entry.timestamp).toLocaleString()}] ${entry.user_name} (${entry.user_role}) - ${entry.action_type} on ${entry.target_module}: ${entry.description}`);
+    });
+    if (data.auditTrail.length > 50) {
+      doc.moveDown();
+      doc.text(`... and ${data.auditTrail.length - 50} more entries.`);
+    }
+  }
+
+  async generateSignatures(doc) {
+    doc.fontSize(16).font('Helvetica-Bold').text('4. Approval Signatures', { underline: true });
+    doc.moveDown(2);
+    doc.fontSize(12).font('Helvetica');
+    doc.text('Finance Manager: ___________________________   Date: _______________');
+    doc.moveDown();
+    doc.text('Lead Architect:  ___________________________   Date: _______________');
+    doc.moveDown();
+    doc.text('CEO:             ___________________________   Date: _______________');
+  }
+
+  calculateFileHash(filePath) {
+    return new Promise((resolve, reject) => {
+      const hash = crypto.createHash('sha256');
+      const stream = fs.createReadStream(filePath);
+      stream.on('data', data => hash.update(data));
+      stream.on('end', () => resolve(hash.digest('hex')));
+      stream.on('error', reject);
+    });
+  }
+
+  /**
+   * Get paginated audit pack history with search.
+   */
+  async getAuditPackHistory({ page = 1, limit = 10, search = '' }) {
+    const offset = (page - 1) * limit;
+    let query = `
+      SELECT a.*, u.full_name as generated_by_name 
+      FROM audit_pack_log a 
+      LEFT JOIN sys_users u ON a.generated_by = u.id
+    `;
+    const params = [];
+
+    if (search) {
+      query += ` WHERE a.period LIKE $1 OR u.full_name LIKE $2`;
+      params.push(`%${search}%`, `%${search}%`);
+    }
+
+    query += ` ORDER BY a.generated_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`;
+    params.push(limit, offset);
+
+    const [rows] = await db.query(query, params);
+
+    // Get total count for pagination
+    let countQuery = `SELECT COUNT(*) as total FROM audit_pack_log a`;
+    const countParams = [];
+    if (search) {
+      countQuery += ` LEFT JOIN sys_users u ON a.generated_by = u.id WHERE a.period LIKE $1 OR u.full_name LIKE $2`;
+      countParams.push(`%${search}%`, `%${search}%`);
+    }
+    const [countResult] = await db.query(countQuery, countParams);
+    const total = countResult[0]?.total || 0;
+
+    return { data: rows, total, page, limit };
+  }
+
+  /**
+   * Verify if a given SHA‑256 hash exists in the audit_pack_log.
+   */
+  async verifyHash(hash) {
+    const [rows] = await db.query(
+      'SELECT id FROM audit_pack_log WHERE file_hash = $1 LIMIT 1',
+      [hash]
+    );
+    return rows.length > 0;
+  }
+
+  /**
+   * Delete a single audit pack by ID.
+   */
+  async deletePack(id) {
+    // Get file name first
+    const [rows] = await db.query('SELECT file_name FROM audit_pack_log WHERE id = $1', [id]);
+    if (rows.length === 0) return false;
+
+    const fileName = rows[0].file_name;
+    const filePath = path.join(__dirname, '../../reports/audit-packs', fileName);
+
+    // Delete file if exists
+    if (fs.existsSync(filePath)) {
+      fs.unlinkSync(filePath);
+    }
+
+    // Delete log entry
+    await db.query('DELETE FROM audit_pack_log WHERE id = $1', [id]);
+    return true;
+  }
+
+  /**
+   * Delete packs older than specified days.
+   */
+  async cleanupOldPacks(daysThreshold = 90) {
+    const cutoffDate = new Date();
+    cutoffDate.setDate(cutoffDate.getDate() - daysThreshold);
+    const cutoffStr = cutoffDate.toISOString().slice(0, 10);
+
+    const [rows] = await db.query(
+      `SELECT id, file_name FROM audit_pack_log WHERE generated_at < $1`,
+      [cutoffStr]
+    );
+
+    let deletedCount = 0;
+    for (const row of rows) {
+      const filePath = path.join(__dirname, '../../reports/audit-packs', row.file_name);
+      if (fs.existsSync(filePath)) {
+        fs.unlinkSync(filePath);
+      }
+      await db.query('DELETE FROM audit_pack_log WHERE id = $1', [row.id]);
+      deletedCount++;
+    }
+    return deletedCount;
+  }
+}
+
+module.exports = new AuditPackService();

@@ -1,0 +1,8 @@
+[Unit]
+Description=South Spring Database Backup
+After=mysql.service
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/opt/southspring/scripts/backup.sh

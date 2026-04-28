@@ -1,0 +1,1530 @@
+Here is the **complete, updated OpenAPI 3.0 Specification** at a **1% Expert Level**. It integrates the **SPC Anomaly Detection**, **Budget vs. Actual**, **Automated Auditor's Report Generator**, and **Executive Mobile Glance** endpoints, along with all required schemas.
+
+The version has been incremented to **1.2.0** and the document description expanded to reflect the new sovereign capabilities.
+
+---
+
+# =============================================================================
+# South Spring Suite v3.0 – OpenAPI 3.0 Specification
+# =============================================================================
+# Purpose: This document defines the complete API contract for the South Spring
+#          Suite. All endpoints, request bodies, and responses are specified here.
+# Version: 1.2.0 (Integrated Budget, Audit Pack, Glance, and SPC)
+# =============================================================================
+
+openapi: 3.0.3
+info:
+  title: South Spring Suite API
+  description: |
+    Sovereign Costing & Production Optimization Platform for Water Bottling.
+    
+    ## Authentication
+    All protected endpoints require a Bearer token in the Authorization header:
+    `Authorization: Bearer <access_token>`
+    
+    ## Roles
+    - `EXECUTIVE`: Full dashboard access, can commit price changes
+    - `FINANCE`: Manage GL imports, COA mappings, view all financial data
+    - `PLANT`: Enter production data, view BOMs, execute production plans
+    - `AUDITOR`: Read-only access to audit logs and audit packs
+    
+    ## Error Responses
+    All errors return a JSON object with `error` and a unique `forensicId` for traceability.
+  version: 1.2.0
+  contact:
+    name: South Spring IT Support
+    email: support@southspring.local
+
+servers:
+  - url: https://southspring.local/api/v1
+    description: Production Server
+  - url: http://localhost:3001/api/v1
+    description: Development Server
+
+# -----------------------------------------------------------------------------
+# Security Schemes
+# -----------------------------------------------------------------------------
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  # ---------------------------------------------------------------------------
+  # Reusable Data Models (Schemas)
+  # ---------------------------------------------------------------------------
+  schemas:
+    # Standard Error Response
+    Error:
+      type: object
+      properties:
+        error:
+          type: string
+          description: Human-readable error message
+        forensicId:
+          type: string
+          description: Unique identifier for tracing this error in server logs
+
+    # SKU (Product) Information
+    SKU:
+      type: object
+      properties:
+        id:
+          type: integer
+          description: Internal unique ID
+        sku_code:
+          type: string
+          description: Product code (2.0L, 1.2L, 0.6L, 0.35L)
+          example: "2.0L"
+        description:
+          type: string
+          example: "2.0 Liter Bottle"
+        bph:
+          type: integer
+          description: Bottles Per Hour machine speed
+          example: 9500
+        preform_weight_grams:
+          type: number
+          format: decimal
+          example: 40.0
+        is_active:
+          type: boolean
+
+    # Detailed Cost Breakdown for a Single SKU
+    CostBreakdown:
+      type: object
+      properties:
+        sku_id:
+          type: integer
+        sku_code:
+          type: string
+        period:
+          type: string
+          format: date
+          example: "2026-03-01"
+        volume:
+          type: integer
+          description: Total bottles produced in the period
+        machine_minutes:
+          type: number
+          description: Total machine runtime for this SKU
+        total_cost:
+          type: number
+          format: decimal
+          description: Total cost per bottle (ETB)
+        formatted_total_cost:
+          type: string
+          example: "5.23"
+        breakdown:
+          type: object
+          properties:
+            direct_material:
+              type: number
+            direct_labor:
+              type: number
+            factory_overhead:
+              type: number
+            selling_distribution:
+              type: number
+            admin_overhead:
+              type: number
+        calculation_metadata:
+          type: object
+          properties:
+            shock_index:
+              type: number
+            calculation_time_ms:
+              type: integer
+
+    # Material Shock Simulation Request
+    SimulationRequest:
+      type: object
+      properties:
+        shockIndex:
+          type: number
+          minimum: -0.5
+          maximum: 1.0
+          default: 0
+          description: Percentage shock to apply to PET resin (0.25 = 25% increase)
+        skuId:
+          type: integer
+          description: Optional – if omitted, simulates all SKUs
+        period:
+          type: string
+          format: date
+          description: Optional – defaults to current month
+
+    # Production Log Entry (Actual Factory Data)
+    ProductionLogInput:
+      type: object
+      required:
+        - log_date
+        - sku_id
+        - bottles_produced
+        - preforms_issued
+        - film_issued_kg
+        - caps_issued
+      properties:
+        log_date:
+          type: string
+          format: date
+          example: "2026-04-15"
+        sku_id:
+          type: integer
+        bottles_produced:
+          type: integer
+        preforms_issued:
+          type: integer
+        film_issued_kg:
+          type: number
+        caps_issued:
+          type: integer
+        glue_issued_kg:
+          type: number
+        actual_preform_cost:
+          type: number
+          description: Optional – actual price paid for this batch
+        notes:
+          type: string
+
+    # Variance Summary
+    VarianceSummary:
+      type: object
+      properties:
+        period:
+          type: string
+          format: date
+        total_usage_variance:
+          type: number
+          description: Sum of all usage variances (ETB)
+        total_price_variance:
+          type: number
+          description: Sum of all price variances (ETB)
+        net_variance:
+          type: number
+        details:
+          type: array
+          items:
+            $ref: '#/components/schemas/VarianceDetail'
+
+    VarianceDetail:
+      type: object
+      properties:
+        sku_code:
+          type: string
+        component_id:
+          type: string
+        usage_variance:
+          type: number
+        price_variance:
+          type: number
+        total_variance:
+          type: number
+
+    # Pillar 8 Production Run
+    ProductionRun:
+      type: object
+      properties:
+        id:
+          type: integer
+        sku_id:
+          type: integer
+        sku_code:
+          type: string
+        batch_size:
+          type: integer
+        planned_start:
+          type: string
+          format: date-time
+        planned_end:
+          type: string
+          format: date-time
+        sequence_order:
+          type: integer
+        status:
+          type: string
+          enum: [DRAFT, APPROVED, EXECUTING, COMPLETED]
+
+    # AI Executive Summary
+    AISummary:
+      type: object
+      properties:
+        period:
+          type: string
+          format: date
+        summary:
+          type: string
+          example: "Portfolio margins are stable at 21.5%. 0.6L margin declined 1.8% due to higher film costs."
+        generated_at:
+          type: string
+          format: date-time
+
+    # -------------------------------------------------------------------------
+    # SPC Anomaly Detection Schemas
+    # -------------------------------------------------------------------------
+    SPCAnomaly:
+      type: object
+      properties:
+        id:
+          type: integer
+        detection_time:
+          type: string
+          format: date-time
+        sku_id:
+          type: integer
+        sku_code:
+          type: string
+        component_id:
+          type: string
+        variance_type:
+          type: string
+          enum: [USAGE, PRICE]
+        period:
+          type: string
+          format: date
+        actual_value:
+          type: number
+        expected_mean:
+          type: number
+        stddev_value:
+          type: number
+        z_score:
+          type: number
+        severity:
+          type: string
+          enum: [WARNING, ALERT, CRITICAL]
+        acknowledged:
+          type: boolean
+        acknowledged_by:
+          type: integer
+          nullable: true
+        acknowledged_at:
+          type: string
+          format: date-time
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+
+    SPCControlChartData:
+      type: object
+      properties:
+        values:
+          type: array
+          items:
+            type: object
+            properties:
+              period:
+                type: string
+                format: date
+              value:
+                type: number
+        limits:
+          type: object
+          nullable: true
+          properties:
+            mean_value:
+              type: number
+            stddev_value:
+              type: number
+            upper_control_limit:
+              type: number
+            lower_control_limit:
+              type: number
+            upper_warning_limit:
+              type: number
+            lower_warning_limit:
+              type: number
+
+    # -------------------------------------------------------------------------
+    # Budget vs. Actual Schemas
+    # -------------------------------------------------------------------------
+    BudgetTargetInput:
+      type: object
+      required:
+        - fiscalYear
+        - skuId
+        - costPool
+        - amount
+      properties:
+        fiscalYear:
+          type: integer
+          example: 2026
+        skuId:
+          type: integer
+        costPool:
+          type: string
+          enum: [DM, DL, FO, SD, ADMIN, VOLUME]
+        amount:
+          type: number
+          format: decimal
+
+    BudgetVarianceDetail:
+      type: object
+      properties:
+        cost_pool:
+          type: string
+        annual_budget:
+          type: number
+        ytd_budget:
+          type: number
+        ytd_actual:
+          type: number
+        variance:
+          type: number
+        variance_percent:
+          type: number
+        status:
+          type: string
+          enum: [FAVORABLE, UNFAVORABLE]
+
+    BudgetVarianceResponse:
+      type: object
+      properties:
+        sku_id:
+          type: integer
+        period:
+          type: string
+          format: date
+        fiscal_year:
+          type: integer
+        ytd_fraction:
+          type: number
+        cost_variances:
+          type: array
+          items:
+            $ref: '#/components/schemas/BudgetVarianceDetail'
+        volume:
+          type: object
+          properties:
+            annual_budget:
+              type: number
+            ytd_budget:
+              type: number
+            ytd_actual:
+              type: number
+            variance:
+              type: number
+            variance_percent:
+              type: number
+            status:
+              type: string
+              enum: [ABOVE, BELOW]
+
+    BudgetSummaryItem:
+      type: object
+      properties:
+        sku_id:
+          type: integer
+        sku_code:
+          type: string
+        total_cost_variance:
+          type: number
+        total_cost_variance_percent:
+          type: number
+        volume_variance:
+          type: number
+        volume_variance_percent:
+          type: number
+        is_favorable:
+          type: boolean
+
+    # -------------------------------------------------------------------------
+    # Audit Pack Schemas
+    # -------------------------------------------------------------------------
+    AuditPackGenerationResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        fileHash:
+          type: string
+          description: SHA-256 hash of the generated PDF
+        downloadUrl:
+          type: string
+
+    AuditPackLogEntry:
+      type: object
+      properties:
+        id:
+          type: integer
+        generated_at:
+          type: string
+          format: date-time
+        period:
+          type: string
+          format: date
+        generated_by:
+          type: integer
+        file_hash:
+          type: string
+        status:
+          type: string
+          enum: [GENERATED, DOWNLOADED, EXPIRED]
+
+    # -------------------------------------------------------------------------
+    # Mobile Glance Schemas
+    # -------------------------------------------------------------------------
+    GlanceData:
+      type: object
+      properties:
+        portfolioMargin:
+          type: number
+          format: decimal
+        biggestMover:
+          type: string
+        biggestMoverChange:
+          type: number
+        crisisAlert:
+          type: boolean
+
+# -----------------------------------------------------------------------------
+# API Endpoints (Paths)
+# -----------------------------------------------------------------------------
+paths:
+  # ===========================================================================
+  # Authentication Endpoints
+  # ===========================================================================
+  /auth/login:
+    post:
+      summary: Authenticate a user and receive access tokens
+      tags: [Authentication]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username:
+                  type: string
+                password:
+                  type: string
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accessToken:
+                    type: string
+                    description: JWT for API authorization (expires in 15 min)
+                  user:
+                    type: object
+                    properties:
+                      id:
+                        type: integer
+                      username:
+                        type: string
+                      full_name:
+                        type: string
+                      role:
+                        type: string
+          headers:
+            Set-Cookie:
+              description: HTTP-only refresh token cookie
+              schema:
+                type: string
+        '401':
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /auth/logout:
+    post:
+      summary: Terminate session and invalidate tokens
+      tags: [Authentication]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Successfully logged out
+          headers:
+            Clear-Site-Data:
+              description: Instructs browser to clear cache and storage
+              schema:
+                type: string
+        '401':
+          description: Invalid or expired token
+
+  /auth/refresh:
+    post:
+      summary: Obtain a new access token using refresh token cookie
+      tags: [Authentication]
+      responses:
+        '200':
+          description: New access token issued
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  accessToken:
+                    type: string
+        '401':
+          description: Invalid or expired refresh token
+
+  # ===========================================================================
+  # SKU & Costing Endpoints
+  # ===========================================================================
+  /skus:
+    get:
+      summary: List all active products
+      tags: [SKUs]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: List of SKUs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SKU'
+
+  /skus/{id}/cost:
+    get:
+      summary: Get detailed cost breakdown for a specific product
+      tags: [SKUs]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: period
+          in: query
+          schema:
+            type: string
+            format: date
+          description: Financial period (YYYY-MM-01). Defaults to current month.
+      responses:
+        '200':
+          description: Detailed cost breakdown
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CostBreakdown'
+        '404':
+          description: SKU not found
+
+  # ===========================================================================
+  # Simulation Endpoints
+  # ===========================================================================
+  /simulate/shock:
+    post:
+      summary: Simulate a material price shock across one or all SKUs
+      tags: [Simulation]
+      security:
+        - bearerAuth: []
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SimulationRequest'
+      responses:
+        '200':
+          description: Simulated cost results
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/CostBreakdown'
+                  - type: array
+                    items:
+                      $ref: '#/components/schemas/CostBreakdown'
+        '403':
+          description: User lacks permission (requires EXECUTIVE or FINANCE)
+
+  /simulate/floor:
+    post:
+      summary: Calculate break-even floor price for a SKU
+      tags: [Simulation]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [skuId]
+              properties:
+                skuId:
+                  type: integer
+                period:
+                  type: string
+                  format: date
+      responses:
+        '200':
+          description: Floor price calculated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  sku_id:
+                    type: integer
+                  period:
+                    type: string
+                  floor_price:
+                    type: number
+                  formatted_floor_price:
+                    type: string
+
+  /simulate/target:
+    post:
+      summary: Calculate target price for a desired margin
+      tags: [Simulation]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [skuId, targetMargin]
+              properties:
+                skuId:
+                  type: integer
+                targetMargin:
+                  type: number
+                  minimum: 0
+                  maximum: 1
+                  description: Desired margin (e.g., 0.25 = 25%)
+                period:
+                  type: string
+                  format: date
+      responses:
+        '200':
+          description: Target price calculated
+
+  /simulate/commit:
+    post:
+      summary: Commit a simulation result to the master data (CEO only)
+      tags: [Simulation]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [skuId, period, breakdown]
+              properties:
+                skuId:
+                  type: integer
+                period:
+                  type: string
+                breakdown:
+                  type: object
+      responses:
+        '200':
+          description: Committed successfully
+        '403':
+          description: Only EXECUTIVE role can commit
+
+  /simulate/scenarios:
+    get:
+      summary: Get predefined simulation scenarios
+      tags: [Simulation]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: List of scenarios
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties:
+                  type: object
+                  properties:
+                    shockIndex:
+                      type: number
+                    description:
+                      type: string
+              example:
+                base: { shockIndex: 0.0, description: "Current market conditions" }
+                moderate: { shockIndex: 0.10, description: "10% resin increase" }
+                severe: { shockIndex: 0.25, description: "25% resin shock" }
+
+  # ===========================================================================
+  # Reconciliation Endpoints (Pillar 7 – Peachtree Integration)
+  # ===========================================================================
+  /reconciliation/upload:
+    post:
+      summary: Upload a Peachtree GL export file for processing
+      tags: [Reconciliation]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              required: [file, period]
+              properties:
+                file:
+                  type: string
+                  format: binary
+                  description: CSV or Excel file from Peachtree
+                period:
+                  type: string
+                  format: date
+                  description: Financial period (YYYY-MM-01)
+      responses:
+        '202':
+          description: File accepted for processing
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                  filename:
+                    type: string
+                  rows_imported:
+                    type: integer
+        '403':
+          description: Requires FINANCE role
+
+  /reconciliation/suspense:
+    get:
+      summary: List unmapped GL accounts requiring manual assignment
+      tags: [Reconciliation]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: List of suspense items
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: integer
+                    account_id:
+                      type: string
+                    account_name:
+                      type: string
+                    period:
+                      type: string
+                    balance:
+                      type: number
+                    reason:
+                      type: string
+
+  /reconciliation/map:
+    post:
+      summary: Manually map an unmapped account to a cost pool
+      tags: [Reconciliation]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [suspenseId, accountId, costPool]
+              properties:
+                suspenseId:
+                  type: integer
+                accountId:
+                  type: string
+                costPool:
+                  type: string
+                  enum: [DM, DL, FO, SD, ADMIN, EXCLUDE]
+                allocationDriver:
+                  type: string
+      responses:
+        '200':
+          description: Account mapped successfully
+
+  /reconciliation/summary:
+    get:
+      summary: Get reconciliation summary for a period
+      tags: [Reconciliation]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: period
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Reconciliation summary
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  period:
+                    type: string
+                  total_gl_spend:
+                    type: number
+                  mapped_spend:
+                    type: number
+                  suspense_spend:
+                    type: number
+                  mapped_percent:
+                    type: number
+                  suspense_percent:
+                    type: number
+                  purity_status:
+                    type: string
+                    enum: [PURE, BREACH]
+                  gate_g2_ready:
+                    type: boolean
+
+  /reconciliation/purity:
+    get:
+      summary: Check theoretical vs. actual variance for all cost pools
+      tags: [Reconciliation]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: period
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Purity check results
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  period:
+                    type: string
+                  overallPure:
+                    type: boolean
+                  pools:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        costPool:
+                          type: string
+                        actual:
+                          type: number
+                        theoretical:
+                          type: number
+                        variancePercent:
+                          type: number
+                        breach:
+                          type: boolean
+
+  # ===========================================================================
+  # Variance Endpoints (1% Expert Refinements)
+  # ===========================================================================
+  /variance/summary:
+    get:
+      summary: Get dual-variance summary for executive review
+      tags: [Variance]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: period
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Variance summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VarianceSummary'
+
+  /production-logs:
+    post:
+      summary: Record daily actual production consumption
+      tags: [Production]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductionLogInput'
+      responses:
+        '201':
+          description: Log recorded successfully
+        '403':
+          description: Requires PLANT or EXECUTIVE role
+
+  # ===========================================================================
+  # Pillar 8 Optimization Endpoints
+  # ===========================================================================
+  /or/plan/generate:
+    post:
+      summary: Generate an optimized weekly production plan
+      tags: [Pillar 8 – Optimization]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                weekStart:
+                  type: string
+                  format: date
+                  description: First day of the production week
+      responses:
+        '200':
+          description: Optimized plan generated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  plan_id:
+                    type: integer
+                  runs:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/ProductionRun'
+
+  /or/plan/current:
+    get:
+      summary: Get the currently active production plan
+      tags: [Pillar 8 – Optimization]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: weekStart
+          in: query
+          schema:
+            type: string
+            format: date
+          description: Defaults to current week
+      responses:
+        '200':
+          description: Current plan
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ProductionRun'
+
+  /or/safety-stock:
+    get:
+      summary: Get safety stock recommendations for all SKUs
+      tags: [Pillar 8 – Optimization]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Safety stock levels
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    sku_id:
+                      type: integer
+                    sku_code:
+                      type: string
+                    cycle_stock:
+                      type: integer
+                    safety_stock:
+                      type: integer
+                    reorder_point:
+                      type: integer
+                    max_inventory:
+                      type: integer
+
+  /or/requisitions/pending:
+    get:
+      summary: List pending purchase requisitions
+      tags: [Pillar 8 – Optimization]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: List of requisitions awaiting approval
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: integer
+                    requisition_number:
+                      type: string
+                    material_id:
+                      type: integer
+                    component_name:
+                      type: string
+                    quantity_required:
+                      type: number
+                    required_by_date:
+                      type: string
+                      format: date
+                    order_by_date:
+                      type: string
+                      format: date
+                    status:
+                      type: string
+
+  # ===========================================================================
+  # AI Endpoints (Phase 4)
+  # ===========================================================================
+  /ai/summary:
+    get:
+      summary: Generate automated daily executive summary
+      tags: [AI – Executive Brief]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: period
+          in: query
+          schema:
+            type: string
+            format: date
+          description: Defaults to current month
+      responses:
+        '200':
+          description: Executive summary generated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AISummary'
+
+  /ai/suggestions:
+    get:
+      summary: Get read-only predictive suggestions
+      tags: [AI – Executive Brief]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: period
+          in: query
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: List of suggestions
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  period:
+                    type: string
+                  suggestions:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        type:
+                          type: string
+                        severity:
+                          type: string
+                          enum: [low, medium, high]
+                        sku:
+                          type: string
+                        message:
+                          type: string
+                  disclaimer:
+                    type: string
+
+  # ===========================================================================
+  # SPC Anomaly Detection Endpoints (Automated Statistical Process Control)
+  # ===========================================================================
+  /spc/anomalies/pending:
+    get:
+      summary: Get pending SPC anomalies
+      description: Returns a list of unacknowledged statistical anomalies detected in Usage or Price variance.
+      tags: [SPC]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            default: 10
+          description: Maximum number of anomalies to return.
+      responses:
+        '200':
+          description: List of unacknowledged anomalies
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SPCAnomaly'
+
+  /spc/anomalies/{id}/acknowledge:
+    post:
+      summary: Acknowledge an SPC anomaly
+      description: Marks a specific anomaly as reviewed by an authorized user.
+      tags: [SPC]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+          description: The ID of the anomaly to acknowledge.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                notes:
+                  type: string
+                  description: Optional notes regarding the acknowledgment or resolution.
+      responses:
+        '200':
+          description: Acknowledged successfully
+        '404':
+          description: Anomaly not found
+
+  /spc/chart:
+    get:
+      summary: Get control chart data
+      description: Returns historical variance values and the corresponding SPC control limits for visualization.
+      tags: [SPC]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: skuId
+          in: query
+          required: true
+          schema:
+            type: integer
+          description: ID of the SKU.
+        - name: componentId
+          in: query
+          schema:
+            type: string
+            default: 'ALL'
+          description: Component ID (e.g., 'PF-200') or 'ALL' for aggregate.
+        - name: varianceType
+          in: query
+          schema:
+            type: string
+            enum: [USAGE, PRICE]
+            default: USAGE
+          description: Type of variance to chart.
+        - name: months
+          in: query
+          schema:
+            type: integer
+            default: 12
+          description: Number of months of historical data to include.
+      responses:
+        '200':
+          description: Chart data with values and control limits
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SPCControlChartData'
+
+  /spc/refresh:
+    post:
+      summary: Manually refresh SPC control limits
+      description: Recalculates the rolling 6‑month mean and standard deviation for all SKU/variance combinations. Restricted to EXECUTIVE role.
+      tags: [SPC]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Refresh triggered successfully
+        '403':
+          description: Requires EXECUTIVE role
+
+  # ===========================================================================
+  # Budget vs. Actual Endpoints
+  # ===========================================================================
+  /budget/targets:
+    post:
+      summary: Set or update budget targets
+      description: Finance Manager can input annual budget targets per SKU and cost pool.
+      tags: [Budget]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BudgetTargetInput'
+      responses:
+        '200':
+          description: Budget saved successfully
+        '403':
+          description: Requires FINANCE or EXECUTIVE role
+    get:
+      summary: Get budget targets
+      description: Retrieve budget targets for a fiscal year, optionally filtered by SKU.
+      tags: [Budget]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: fiscalYear
+          in: query
+          required: true
+          schema:
+            type: integer
+          description: e.g., 2026
+        - name: skuId
+          in: query
+          schema:
+            type: integer
+          description: Optional – filter by specific SKU.
+      responses:
+        '200':
+          description: List of budget targets
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    id:
+                      type: integer
+                    fiscal_year:
+                      type: integer
+                    sku_id:
+                      type: integer
+                    sku_code:
+                      type: string
+                    cost_pool:
+                      type: string
+                    budget_amount:
+                      type: number
+
+  /budget/variance:
+    get:
+      summary: Get budget vs. actual variance
+      description: Compare YTD actual costs against pro‑rated annual budget for a specific SKU and period.
+      tags: [Budget]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: skuId
+          in: query
+          required: true
+          schema:
+            type: integer
+        - name: period
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+          description: Financial period (YYYY-MM-01).
+      responses:
+        '200':
+          description: Detailed budget variance
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BudgetVarianceResponse'
+
+  /budget/summary:
+    get:
+      summary: Get budget summary for dashboard
+      description: Returns a high-level summary of budget vs. actual across all SKUs for the dashboard widget.
+      tags: [Budget]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: period
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+      responses:
+        '200':
+          description: Summary for all SKUs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BudgetSummaryItem'
+
+  # ===========================================================================
+  # Audit Pack Endpoints (Automated Auditor's Report Generator)
+  # ===========================================================================
+  /audit-pack/generate:
+    post:
+      summary: Generate an audit pack PDF
+      description: Compiles reconciliation statement, purity check, SKU costs, and audit trail into a cryptographically signed PDF.
+      tags: [Audit Pack]
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [period]
+              properties:
+                period:
+                  type: string
+                  format: date
+                  description: Financial period (YYYY-MM-01).
+      responses:
+        '200':
+          description: Audit pack generated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditPackGenerationResponse'
+        '403':
+          description: Requires EXECUTIVE, FINANCE, or AUDITOR role.
+
+  /audit-pack/download/{filename}:
+    get:
+      summary: Download a generated audit pack
+      description: Download the PDF file of a previously generated audit pack.
+      tags: [Audit Pack]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: filename
+          in: path
+          required: true
+          schema:
+            type: string
+          description: The filename returned by the generate endpoint (e.g., audit-pack-2026-01-01.pdf).
+      responses:
+        '200':
+          description: PDF file
+          content:
+            application/pdf: {}
+        '404':
+          description: File not found
+
+  /audit-pack/history:
+    get:
+      summary: Get audit pack generation history
+      description: Returns a list of previously generated audit packs for traceability.
+      tags: [Audit Pack]
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: period
+          in: query
+          schema:
+            type: string
+            format: date
+          description: Optional – filter by period.
+      responses:
+        '200':
+          description: List of generated packs
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AuditPackLogEntry'
+
+  # ===========================================================================
+  # Mobile Glance Endpoint (Executive Mobile Widget)
+  # ===========================================================================
+  /glance-data:
+    get:
+      summary: Get lightweight KPI data for mobile glance widget
+      description: Returns the top three KPIs (Portfolio Margin, Biggest Mover, Crisis Alert) for the executive mobile PWA.
+      tags: [Glance]
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Glance data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GlanceData'
+
+  # ===========================================================================
+  # Health Check (Unsecured)
+  # ===========================================================================
+  /health:
+    get:
+      summary: System health check (no authentication required)
+      tags: [System]
+      security: []
+      responses:
+        '200':
+          description: System is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: healthy
+                  database:
+                    type: string
+                    example: connected
+                  timestamp:
+                    type: string
+                    format: date-time
+                  uptime:
+                    type: number
+        '503':
+          description: System unhealthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: unhealthy
+                  database:
+                    type: string
+                    example: disconnected
+                  error:
+                    type: string
+```

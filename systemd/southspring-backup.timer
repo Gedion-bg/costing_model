@@ -1,0 +1,10 @@
+[Unit]
+Description=Run South Spring backup every 15 minutes
+Requires=southspring-backup.service
+
+[Timer]
+OnCalendar=*:0/15
+Unit=southspring-backup.service
+
+[Install]
+WantedBy=timers.target
