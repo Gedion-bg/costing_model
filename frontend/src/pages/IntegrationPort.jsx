@@ -498,7 +498,7 @@ export default function IntegrationPort() {
   };
 
   return (
-    <div className="min-h-screen bg-navy flex">
+    <div className="min-h-screen bg-navy flex selection:bg-brand-emerald/30">
       <Sidebar />
       <div className="flex-1 ml-64">
         <Header
@@ -510,32 +510,30 @@ export default function IntegrationPort() {
         />
         <main className="p-6 space-y-6">
           {/* Tab Navigation */}
-          <GlassCard className="p-4">
-            <div className="flex gap-2 border-b border-white/10 pb-2">
-              <button
-                onClick={() => setActiveTab('reconcile')}
-                className={`px-6 py-2 rounded-lg text-sm font-medium transition flex items-center gap-2 ${
-                  activeTab === 'reconcile'
-                    ? 'bg-blue-600 text-white'
-                    : 'text-white/60 hover:text-white hover:bg-white/5'
-                }`}
-              >
-                <Upload size={16} />
-                Reconcile
-              </button>
-              <button
-                onClick={() => setActiveTab('history')}
-                className={`px-6 py-2 rounded-lg text-sm font-medium transition flex items-center gap-2 ${
-                  activeTab === 'history'
-                    ? 'bg-blue-600 text-white'
-                    : 'text-white/60 hover:text-white hover:bg-white/5'
-                }`}
-              >
-                <History size={16} />
-                History
-              </button>
-            </div>
-          </GlassCard>
+          <div className="flex gap-4">
+            <button
+              onClick={() => setActiveTab('reconcile')}
+              className={`px-8 py-3 rounded-2xl text-sm font-bold uppercase tracking-widest transition-all duration-300 flex items-center gap-3 ${
+                activeTab === 'reconcile'
+                  ? 'bg-brand-emerald text-navy shadow-glow-emerald'
+                  : 'bg-white/5 text-white/40 hover:text-white hover:bg-white/10 border border-white/5'
+              }`}
+            >
+              <Upload size={18} />
+              Reconcile
+            </button>
+            <button
+              onClick={() => setActiveTab('history')}
+              className={`px-8 py-3 rounded-2xl text-sm font-bold uppercase tracking-widest transition-all duration-300 flex items-center gap-3 ${
+                activeTab === 'history'
+                  ? 'bg-brand-emerald text-navy shadow-glow-emerald'
+                  : 'bg-white/5 text-white/40 hover:text-white hover:bg-white/10 border border-white/5'
+              }`}
+            >
+              <History size={18} />
+              History
+            </button>
+          </div>
 
           {activeTab === 'reconcile' ? (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

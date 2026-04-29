@@ -28,45 +28,54 @@ export default function LoginPage() {
 
   return (
     <div className="min-h-screen bg-navy flex items-center justify-center p-6 relative overflow-hidden">
-      {/* Animated gradient background */}
-      <div className="absolute inset-0 bg-gradient-to-br from-emerald-500/5 via-transparent to-blue-500/5 animate-pulse" />
+      {/* Background Orbs */}
+      <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-brand-emerald/10 blur-[120px] rounded-full animate-pulse" />
+      <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-brand-indigo/10 blur-[120px] rounded-full animate-pulse delay-700" />
 
-      <GlassCard className="w-full max-w-md p-8 relative z-10">
-        <div className="text-center mb-8">
-          <div className="bg-emerald-500/10 w-16 h-16 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-emerald-500/30">
-            <Factory className="text-emerald-400" size={32} />
+      <GlassCard className="w-full max-w-lg p-12 relative z-10 border-white/5">
+        <div className="text-center mb-12">
+          <div className="bg-gradient-to-br from-brand-emerald/20 to-brand-cyan/20 w-20 h-20 rounded-3xl flex items-center justify-center mx-auto mb-6 shadow-glow-emerald border border-brand-emerald/20">
+            <Factory className="text-brand-emerald" size={40} />
           </div>
-          <h1 className="text-3xl font-light text-white tracking-tight">South Spring Suite</h1>
-          <p className="text-white/40 text-sm mt-1 uppercase tracking-widest">Sovereign Command Center</p>
+          <h1 className="text-4xl font-bold text-white tracking-tight">
+            South<span className="text-gradient">Spring</span>
+          </h1>
+          <p className="text-white/30 text-xs mt-3 font-mono uppercase tracking-[0.4em]">Sovereign Control Suite v3.0</p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-5">
-          <div className="relative">
-            <User className="absolute left-4 top-1/2 -translate-y-1/2 text-white/30" size={18} />
-            <input
-              type="text"
-              placeholder="Username"
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              className="w-full bg-white/5 border border-white/10 rounded-xl pl-11 pr-4 py-3 text-white placeholder-white/30 focus:outline-none focus:border-emerald-500/50 focus:ring-1 focus:ring-emerald-500/30 transition"
-              required
-            />
+        <form onSubmit={handleSubmit} className="space-y-6">
+          <div className="space-y-2">
+            <label className="text-xs font-bold text-white/30 uppercase tracking-widest ml-1">Identity</label>
+            <div className="relative">
+              <User className="absolute left-4 top-1/2 -translate-y-1/2 text-white/20" size={20} />
+              <input
+                type="text"
+                placeholder="Enter username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                className="w-full bg-white/5 border border-white/5 rounded-2xl pl-12 pr-4 py-4 text-white placeholder-white/20 focus:outline-none focus:border-brand-emerald/40 focus:ring-4 focus:ring-brand-emerald/10 transition-all duration-300"
+                required
+              />
+            </div>
           </div>
 
-          <div className="relative">
-            <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-white/30" size={18} />
-            <input
-              type="password"
-              placeholder="Password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full bg-white/5 border border-white/10 rounded-xl pl-11 pr-4 py-3 text-white placeholder-white/30 focus:outline-none focus:border-emerald-500/50 focus:ring-1 focus:ring-emerald-500/30 transition"
-              required
-            />
+          <div className="space-y-2">
+            <label className="text-xs font-bold text-white/30 uppercase tracking-widest ml-1">Access Key</label>
+            <div className="relative">
+              <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-white/20" size={20} />
+              <input
+                type="password"
+                placeholder="Enter password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="w-full bg-white/5 border border-white/5 rounded-2xl pl-12 pr-4 py-4 text-white placeholder-white/20 focus:outline-none focus:border-brand-emerald/40 focus:ring-4 focus:ring-brand-emerald/10 transition-all duration-300"
+                required
+              />
+            </div>
           </div>
 
           {error && (
-            <div className="bg-rose-500/10 border border-rose-500/30 rounded-lg p-3 text-rose-400 text-sm text-center">
+            <div className="bg-brand-rose/10 border border-brand-rose/20 rounded-2xl p-4 text-brand-rose text-sm text-center font-medium animate-shake">
               {error}
             </div>
           )}
@@ -74,16 +83,19 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full bg-emerald-600 hover:bg-emerald-700 disabled:bg-white/20 disabled:text-white/40 text-white font-medium py-3 rounded-xl transition flex items-center justify-center gap-2"
+            className="group relative w-full bg-brand-emerald text-navy font-bold py-4 rounded-2xl transition-all duration-300 hover:shadow-glow-emerald hover:scale-[1.02] active:scale-[0.98] flex items-center justify-center gap-3 overflow-hidden"
           >
-            <LogIn size={18} />
-            {loading ? 'Authenticating...' : 'Access Command Center'}
+            <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent -translate-x-full group-hover:translate-x-full transition-transform duration-1000" />
+            <LogIn size={20} />
+            {loading ? 'Validating...' : 'Authenticate'}
           </button>
         </form>
 
-        <p className="text-white/20 text-xs text-center mt-6">
-          Protected by Sovereign Security Protocol
-        </p>
+        <div className="mt-10 pt-8 border-t border-white/5 flex flex-col items-center gap-4">
+          <p className="text-white/10 text-[10px] uppercase tracking-[0.5em] font-mono">
+            System Protocol Active
+          </p>
+        </div>
       </GlassCard>
     </div>
   );

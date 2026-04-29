@@ -44,12 +44,21 @@ export default function BOMManager() {
     setLoading(true);
     try {
       const res = await apiClient.get(`/skus/${skuId}/bom`);
-      // Transform data to include effective quantity (with waste)
-      const recipeWithWaste = res.data.map(item => ({
-        ...item,
-        effective_quantity: item.quantity_required * (1 + (item.wastage_buffer || 0)),
-        display_waste_percent: ((item.wastage_buffer || 0) * 100).toFixed(1)
-      }));
+      // Transform data to include effective quantity (with waste) and ensure numbers
+      const recipeWithWaste = res.data.map(item => {
+        const qty = parseFloat(item.quantity_required) || 0;
+        const cost = parseFloat(item.unit_cost) || 0;
+        const waste = parseFloat(item.wastage_buffer) || 0;
+        
+        return {
+          ...item,
+          quantity_required: qty,
+          unit_cost: cost,
+          wastage_buffer: waste,
+          effective_quantity: qty * (1 + waste),
+          display_waste_percent: (waste * 100).toFixed(1)
+        };
+      });
       setRecipe(recipeWithWaste);
       setPendingChanges({});
       setEditingItemId(null);
@@ -66,7 +75,11 @@ export default function BOMManager() {
       const summaries = await Promise.all(
         skus.map(async sku => {
           const res = await apiClient.get(`/skus/${sku.id}/bom`);
-          const totalDM = res.data.reduce((sum, item) => sum + (item.quantity_required * item.unit_cost), 0);
+          const totalDM = res.data.reduce((sum, item) => {
+            const qty = parseFloat(item.quantity_required) || 0;
+            const cost = parseFloat(item.unit_cost) || 0;
+            return sum + (qty * cost);
+          }, 0);
           return {
             ...sku,
             total_dm_cost: totalDM,
@@ -322,7 +335,7 @@ export default function BOMManager() {
                               autoFocus
                             />
                           ) : (
-                            <span className="font-mono text-white">{item.quantity_required.toFixed(6)}</span>
+                            <span className="font-mono text-white">{Number(item.quantity_required).toFixed(6)}</span>
                           )}
                         </td>
                         <td className="px-6 py-4 text-center">

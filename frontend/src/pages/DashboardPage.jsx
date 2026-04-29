@@ -170,185 +170,138 @@ export default function DashboardPage() {
   // Power Sentinel progress
   const currentPower = totalSpend;
   const powerProgress = Math.min((currentPower / powerTarget) * 100, 100);
-  const powerOnTrack = currentPower >= powerTarget;
-
-  return (
-    <div className="min-h-screen bg-navy flex">
+  const powerOnTrack = currentPower  return (
+    <div className="min-h-screen bg-navy flex selection:bg-brand-emerald/30">
       <Sidebar />
-      <div className="flex-1 ml-64">
+      <div className="flex-1 ml-64 p-8 space-y-8">
         <Header
           period={activePeriod}
           onPeriodChange={changePeriod}
         />
-        <main className="p-6 space-y-6">
+
+        <main className="space-y-10 animate-slide-up">
           {/* Executive Pulse – 4 cards */}
-          <div className="mb-2">
-            <h2 className="text-lg font-bold text-white/90 tracking-wider uppercase mb-4">Command Center</h2>
+          <div className="space-y-4">
+            <h2 className="text-xs font-bold text-white/30 tracking-[0.4em] uppercase ml-1">Sovereign Pulse</h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+              <StatCard
+                label="Spend vs Budget"
+                value={`${(totalSpend / 1e6).toFixed(1)}M`}
+                healthColor={totalSpend > ANNUAL_BUDGET / 12 ? 'amber' : 'emerald'}
+                trendLabel="Monthly Burn"
+              />
+
+              <StatCard
+                label="Portfolio Margin"
+                value={`${portfolioMargin.toFixed(1)}%`}
+                healthColor={portfolioMargin < 20 ? 'rose' : portfolioMargin < 30 ? 'amber' : 'emerald'}
+                trend={portfolioMargin - 25} // Mock trend vs benchmark
+                trendLabel="vs Target"
+              />
+
+              <StatCard
+                label="Year-End Forecast"
+                value={`${(forecast / 1e6).toFixed(1)}M`}
+                healthColor="emerald"
+                trendLabel="Projected ETB"
+              />
+
+              <StatCard
+                label="Power Sentinel"
+                value={gridStatus.onGrid ? 'ON-GRID' : 'OFF-GRID'}
+                healthColor={gridStatus.onGrid ? 'emerald' : 'amber'}
+                trendLabel={gridStatus.onGrid ? 'Surcharge Inactive' : 'Generator Active'}
+                onClick={toggleGrid}
+              />
+            </div>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            {/* Spend vs Budget */}
-            <GlassCard className="p-5 border-t-4 border-t-blue-500">
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="text-white/70 text-sm font-semibold uppercase">Spend vs Budget</h3>
-                <DollarSign className="text-blue-400" size={18} />
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+            {/* Material Shock Simulator */}
+            <div className="lg:col-span-2 space-y-4">
+              <h2 className="text-xs font-bold text-white/30 tracking-[0.4em] uppercase ml-1">Volatility Control</h2>
+              <GlassCard className="p-10 border-white/5">
+                <div className="flex items-center gap-3 mb-8">
+                  <div className="p-2 rounded-xl bg-brand-cyan/10 text-brand-cyan">
+                    <Zap size={20} />
+                  </div>
+                  <h3 className="text-white font-bold tracking-tight text-xl">Material Shock Simulator</h3>
+                </div>
+                <Slider
+                  label="Resin Price Adjustment"
+                  value={shockIndex}
+                  onChange={handleShockChange}
+                  min={-0.25}
+                  max={0.5}
+                  step={0.01}
+                  unit="%"
+                  presets={presetScenarios}
+                />
+                {shockIndex > 0.25 && (
+                  <div className="mt-8 flex items-center gap-3 bg-brand-rose/10 border border-brand-rose/20 rounded-2xl p-4 animate-pulse">
+                    <AlertTriangle className="text-brand-rose" size={20} />
+                    <p className="text-brand-rose text-sm font-medium">Critical Shock Index – Immediate price action required.</p>
+                  </div>
+                )}
+              </GlassCard>
+            </div>
+
+            {/* Tactical Actions */}
+            <div className="space-y-4">
+              <h2 className="text-xs font-bold text-white/30 tracking-[0.4em] uppercase ml-1">MRP Action</h2>
+              <GlassCard className="p-8 border-white/5 h-[calc(100%-2rem)]">
+                <div className="flex items-center gap-3 mb-6">
+                  <div className="p-2 rounded-xl bg-brand-indigo/10 text-brand-indigo">
+                    <Target size={20} />
+                  </div>
+                  <h3 className="text-white font-bold tracking-tight text-lg">Next Run Requirements</h3>
+                </div>
+                <ul className="space-y-4">
+                  {skus.map(sku => {
+                    const vol = adjustedCosts.find(c => c.sku_id === sku.id)?.volume ?? 0;
+                    return (
+                      <li key={sku.id} className="flex items-center justify-between p-3 rounded-xl bg-white/5 border border-white/5 hover:bg-white/10 transition-colors">
+                        <span className="text-sm font-medium text-white/70">{sku.sku_code}</span>
+                        <span className="text-sm font-bold text-brand-cyan font-mono">{vol.toLocaleString()}L</span>
+                      </li>
+                    );
+                  })}
+                </ul>
+              </GlassCard>
+            </div>
+          </div>
+
+          {/* Forensic Cost Ledger */}
+          <div className="space-y-4">
+            <h2 className="text-xs font-bold text-white/30 tracking-[0.4em] uppercase ml-1">Asset Intelligence</h2>
+            <GlassCard className="overflow-hidden border-white/5">
+              <div className="px-8 py-6 border-b border-white/5 flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="p-2 rounded-xl bg-brand-emerald/10 text-brand-emerald">
+                    <Gauge size={20} />
+                  </div>
+                  <h3 className="text-white font-bold tracking-tight text-lg">Forensic Cost Ledger</h3>
+                </div>
+                <div className="text-[10px] font-mono text-white/20 uppercase tracking-widest">Live Audit Mode</div>
               </div>
-              <div className="text-2xl font-mono font-black text-white">
-                {(totalSpend / 1e6).toFixed(1)}M <span className="text-sm text-white/60">ETB</span>
-              </div>
-              <div className="text-xs text-white/50">Budget: {(ANNUAL_BUDGET / 1e6).toFixed(1)}M ETB</div>
-              <div className="mt-3 w-full h-2 bg-white/10 rounded-full overflow-hidden">
-                <div
-                  className="h-full bg-blue-500 rounded-full transition-all"
-                  style={{ width: `${Math.min((totalSpend / ANNUAL_BUDGET) * 100, 100)}%` }}
+              <div className="p-4">
+                <DataTable
+                  columns={columns}
+                  data={tableData}
+                  onRowClick={(row) => navigate(`/sku-cost`)}
                 />
               </div>
             </GlassCard>
-
-            {/* Portfolio Margin */}
-            <GlassCard className="p-5 border-t-4 border-t-emerald-500">
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="text-white/70 text-sm font-semibold uppercase">Portfolio Margin</h3>
-                <Activity className="text-emerald-400" size={18} />
-              </div>
-              <div className="text-2xl font-mono font-black text-emerald-400">
-                {portfolioMargin.toFixed(1)}%
-              </div>
-              <div className="text-xs text-white/50">Weighted across all SKUs</div>
-            </GlassCard>
-
-            {/* Year-End Forecast */}
-            <GlassCard className="p-5 border-t-4 border-t-purple-500">
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="text-white/70 text-sm font-semibold uppercase">Year-End Forecast</h3>
-                <TrendingUp className="text-purple-400" size={18} />
-              </div>
-              <div className="text-2xl font-mono font-black text-white">
-                {(forecast / 1e6).toFixed(1)}M <span className="text-sm text-white/60">ETB</span>
-              </div>
-              <div className="text-xs text-white/50">Based on current run-rate</div>
-            </GlassCard>
-
-            {/* Power Sentinel (Tactical Widget) */}
-            <GlassCard
-              className="p-5 border-t-4 border-t-amber-500 cursor-pointer"
-              onClick={toggleGrid}
-            >
-              <div className="flex items-center justify-between mb-2">
-                <h3 className="text-white/70 text-sm font-semibold uppercase">Power Sentinel</h3>
-                {gridStatus.onGrid ? <Battery className="text-emerald-400" size={18} /> : <Fuel className="text-amber-400" size={18} />}
-              </div>
-              {/* Progress Bar */}
-              <div className="flex items-center gap-2 mb-2">
-                <span className="text-xs font-bold text-white/80">
-                  {powerOnTrack ? 'ON TRACK' : 'OFF TRACK'}
-                </span>
-                <div className="flex-1 h-1.5 bg-white/10 rounded-full overflow-hidden">
-                  <div
-                    className={`h-full rounded-full ${powerOnTrack ? 'bg-emerald-400' : 'bg-amber-400'}`}
-                    style={{ width: `${powerProgress}%` }}
-                  />
-                </div>
-              </div>
-              <div className="text-xs text-white/60 space-y-1">
-                <div className="flex justify-between">
-                  <span>Target</span><span className="font-mono">{(powerTarget / 1e6).toFixed(1)}M ETB</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Current</span><span className="font-mono">{(currentPower / 1e6).toFixed(1)}M ETB</span>
-                </div>
-                <div className="flex justify-between">
-                  <span>Generator</span>
-                  <span className={gridStatus.onGrid ? 'text-emerald-400' : 'text-amber-400'}>
-                    {gridStatus.onGrid ? 'Inactive' : 'Active'}
-                  </span>
-                </div>
-              </div>
-              {/* Sentinel SKU highlight */}
-              {sentinelSku.sku && (
-                <div className="mt-3 pt-3 border-t border-white/10 text-xs">
-                  <div className="flex justify-between">
-                    <span className="text-white/60">{sentinelSku.sku.sku_code} Margin</span>
-                    <span className="font-mono text-white">{sentinelSku.margin.toFixed(1)}%</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-white/60">Trend</span>
-                    <span className={`font-mono ${sentinelSku.trend > 0 ? 'text-rose-400' : sentinelSku.trend < 0 ? 'text-emerald-400' : 'text-white/50'}`}>
-                      {sentinelSku.trend > 0 ? '+' : ''}{sentinelSku.trend.toFixed(2)} ETB
-                    </span>
-                  </div>
-                </div>
-              )}
-            </GlassCard>
           </div>
 
-          {/* Material Shock Simulator */}
-          <GlassCard className="p-6">
-            <div className="flex items-center gap-2 mb-4">
-              <Zap className="text-yellow-400" size={20} />
-              <h3 className="text-white font-bold tracking-wider text-sm uppercase">Material Shock Simulator</h3>
-            </div>
-            <Slider
-              label="Resin Price Adjustment"
-              value={shockIndex}
-              onChange={handleShockChange}
-              min={-0.25}
-              max={0.5}
-              step={0.01}
-              unit="%"
-              presets={presetScenarios}
-            />
-            {shockIndex > 0.25 && (
-              <div className="mt-4 flex items-center gap-2 bg-rose-500/10 border border-rose-500/30 rounded-lg p-3">
-                <AlertTriangle className="text-rose-400" size={16} />
-                <p className="text-rose-300 text-sm">Severe shock – review pricing urgently.</p>
-              </div>
-            )}
-            {shockIndex < -0.1 && (
-              <div className="mt-4 flex items-center gap-2 bg-emerald-500/10 border border-emerald-500/30 rounded-lg p-3">
-                <TrendingDown className="text-emerald-400" size={16} />
-                <p className="text-emerald-300 text-sm">Material cost advantage – consider locking in contracts.</p>
-              </div>
-            )}
-          </GlassCard>
-
-          {/* Forensic Cost Ledger */}
-          <GlassCard className="overflow-hidden">
-            <div className="px-6 py-4 border-b border-white/10 flex items-center gap-3">
-              <Gauge className="text-emerald-400" size={20} />
-              <h3 className="text-white font-bold tracking-wider text-sm uppercase">Forensic Unit Ledger</h3>
-            </div>
-            <DataTable
-              columns={columns}
-              data={tableData}
-              onRowClick={(row) => navigate(`/sku-cost`)}
-            />
-          </GlassCard>
-
-          {/* Bottom Row – Budget Variance, Production Wheel, MRP Action Items */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
             <BudgetVarianceCard period={activePeriod} />
             <ProductionWheel />
-            {/* MRP Action Items */}
-            <GlassCard className="p-6">
-              <div className="flex items-center gap-2 mb-4">
-                <Target className="text-blue-400" size={20} />
-                <h3 className="text-white font-bold tracking-wider text-sm uppercase">MRP Action Items</h3>
-              </div>
-              <ul className="space-y-2">
-                {skus.map(sku => {
-                  const vol = adjustedCosts.find(c => c.sku_id === sku.id)?.volume ?? 0;
-                  return (
-                    <li key={sku.id} className="flex justify-between text-sm text-white/80">
-                      <span>{sku.sku_code}</span>
-                      <span className="font-mono">{vol.toFixed(1)}L</span>
-                    </li>
-                  );
-                })}
-              </ul>
-            </GlassCard>
           </div>
         </main>
       </div>
+    </div>
+  );    </div>
     </div>
   );
 }

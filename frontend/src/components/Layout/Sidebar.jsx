@@ -24,43 +24,43 @@ export default function Sidebar() {
   const { logout } = useAuth();
 
   return (
-    <aside className="fixed left-0 top-0 h-full w-64 bg-navy/50 backdrop-blur-xl border-r border-white/10 flex flex-col z-40">
+    <aside className="fixed left-4 top-4 bottom-4 w-60 glass-panel rounded-3xl flex flex-col z-40 overflow-hidden">
       {/* Logo */}
-      <div className="p-6 border-b border-white/10">
-        <h1 className="text-xl font-light text-white tracking-tight">
-          South<span className="text-emerald-400">Spring</span>
+      <div className="p-8 border-b border-white/5">
+        <h1 className="text-2xl font-bold tracking-tight text-white">
+          South<span className="text-gradient">Spring</span>
         </h1>
-        <p className="text-white/30 text-[10px] uppercase tracking-widest">v3.0</p>
+        <p className="text-white/20 text-[10px] font-mono uppercase tracking-[0.3em] mt-1">Sovereign v3.0</p>
       </div>
 
       {/* Navigation */}
-      <nav className="flex-1 py-6 space-y-1 overflow-y-auto">
+      <nav className="flex-1 py-8 px-4 space-y-2 overflow-y-auto">
         {navItems.map((item) => (
           <NavLink
             key={item.path}
             to={item.path}
             className={({ isActive }) =>
-              `flex items-center gap-3 px-6 py-3 text-sm font-medium transition ${
+              `flex items-center gap-3 px-4 py-3 text-sm font-medium rounded-2xl transition-all duration-300 ${
                 isActive
-                  ? 'bg-emerald-500/10 text-emerald-400 border-r-2 border-emerald-500'
-                  : 'text-white/60 hover:text-white hover:bg-white/5'
+                  ? 'bg-brand-emerald/10 text-brand-emerald shadow-glow-emerald border border-brand-emerald/20'
+                  : 'text-white/40 hover:text-white hover:bg-white/5'
               }`
             }
           >
-            <item.icon size={18} />
+            <item.icon size={18} className="transition-transform group-hover:scale-110" />
             {item.label}
           </NavLink>
         ))}
       </nav>
 
       {/* Footer */}
-      <div className="p-6 border-t border-white/10">
+      <div className="p-6 border-t border-white/5 bg-white/5">
         <button
           onClick={logout}
-          className="w-full flex items-center gap-3 px-3 py-2 text-sm text-white/60 hover:text-white hover:bg-white/5 rounded-lg transition"
+          className="w-full flex items-center gap-3 px-4 py-3 text-sm font-medium text-white/40 hover:text-brand-rose hover:bg-brand-rose/5 rounded-2xl transition-all duration-300"
         >
           <LogOut size={18} />
-          Logout
+          Sign Out
         </button>
       </div>
     </aside>

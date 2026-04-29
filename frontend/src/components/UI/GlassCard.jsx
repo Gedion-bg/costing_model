@@ -13,11 +13,8 @@ export default function GlassCard({ children, className = '', hoverable = false,
   return (
     <div
       className={`
-        bg-navy/30 backdrop-blur-xl 
-        border border-white/10 
-        rounded-2xl 
-        shadow-2xl shadow-black/20
-        ${hoverable ? 'hover:scale-[1.01] hover:border-emerald-500/30 transition-all duration-200 cursor-pointer' : ''}
+        glass-card
+        ${hoverable ? 'hover:scale-[1.01] hover:border-brand-emerald/40 hover:shadow-glow-emerald cursor-pointer' : ''}
         ${className}
       `}
       onClick={onClick}
